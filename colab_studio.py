@@ -195,7 +195,7 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       color: var(--text); background: var(--bg-app); font-size: 12.5px;
       border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
-      display: flex; flex-direction: column; height: 780px; width: 100%; box-sizing: border-box; transition: height 0.18s ease;
+      display: flex; flex-direction: column; height: calc(100vh - 16px); min-height: 520px; width: 100%; box-sizing: border-box; transition: height 0.18s ease;
     }}
     #cd-studio-root:fullscreen,
     #cd-studio-root.cd-expanded {{ position: fixed; inset: 0; z-index: 99999; height: 100vh; width: 100vw; border-radius: 0; border: none; }}
@@ -277,7 +277,7 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
       box-shadow: 0 20px 60px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.08);
       background: #111;
     }}
-    .cd-frame img {{ display: block; max-width: 100%; max-height: calc(100vh - 135px); width: auto; height: auto; }}
+    .cd-frame img {{ display: block; max-width: 100%; max-height: calc(100vh - 155px); width: auto; height: auto; }}
     #cd-studio-root:fullscreen .cd-frame img,
     #cd-studio-root.cd-expanded .cd-frame img {{ max-height: calc(100vh - 140px); }}
     .cd-compare-ov {{ position: absolute; inset: 0; overflow: hidden; clip-path: inset(0 50% 0 0); pointer-events: none; }}
@@ -324,7 +324,7 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
     .cd-row2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px; }}
     .cd-select {{ width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-elevated); color: #fff; font-size: 11px; }}
 
-    .cd-pred {{ border-top: 1px solid var(--border); padding: 12px 14px 14px; background: #18181c; flex-shrink: 0; }}
+    .cd-pred {{ border-top: 1px solid var(--border); padding: 10px 14px 11px; background: #18181c; flex-shrink: 0; }}
     .cd-pred-h {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }}
     .cd-delta {{ font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(255,69,58,.18); color: #ff6961; }}
     .cd-delta.up {{ background: rgba(48,209,88,.18); color: var(--green); }}
@@ -351,7 +351,7 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
       <button class="cd-btn" id="cd-btn-compare">Before / After</button>
       <button class="cd-btn" id="cd-btn-reset">Reset All</button>
       <button class="cd-btn" id="cd-btn-download">Export JPG</button>
-      <button class="cd-btn primary" id="cd-btn-fs">&#x26F6; Expand Height</button>
+      <button class="cd-btn primary" id="cd-btn-fs">&#x2195; Tall Mode</button>
     </div>
     <div class="cd-status {status_cls}">
       <span class="cd-dot"></span>
@@ -670,13 +670,11 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
     let isTall = false;
     const applyHeight = (tall) => {{
       isTall = tall;
-      const targetH = tall ? Math.max((window.screen && window.screen.availHeight ? window.screen.availHeight - 90 : 960), 920) : 780;
-      root.style.height = targetH + "px";
-      root.classList.toggle("cd-expanded", tall);
-      $("cd-btn-fs").textContent = tall ? "↙ Shrink" : "⛶ Expand Height";
+      root.style.height = tall ? "860px" : "calc(100vh - 16px)";
+      $("cd-btn-fs").textContent = tall ? "⛶ Fit Screen" : "↕ Tall Mode";
       try {{
         if (window.google && google.colab && google.colab.output && google.colab.output.setIframeHeight) {{
-          google.colab.output.setIframeHeight(targetH + 8, true);
+          google.colab.output.setIframeHeight(tall ? 872 : 680, true);
         }}
       }} catch (e) {{}}
     }};
@@ -685,6 +683,7 @@ def _build_html(samples_json: str, model_loaded: bool) -> str:
       if (e.key === "Escape" && isTall) applyHeight(false);
     }});
 
+    window.addEventListener('resize', () => {{ if (!isTall) root.style.height = 'calc(100vh - 16px)'; }});
     syncUI();
   }})();
   </script>
@@ -702,6 +701,6 @@ def launch_studio(model_path: str | Path = DEFAULT_MODEL_PATH):
     html = _build_html(samples_json, model_loaded=model is not None)
     display(HTML(html))
     try:
-        output.eval_js('google.colab.output.setIframeHeight(780, true)', ignore_result=True)
+        output.eval_js('google.colab.output.setIframeHeight(680, true)', ignore_result=True)
     except Exception:
         pass
