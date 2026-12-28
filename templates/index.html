@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cat vs. Dog Studio — OpenCV &amp; Deep Learning Lab</title>
+  <link rel="stylesheet" href="/static/css/studio.css" />
+</head>
+<body>
+  <!-- Top Studio Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M9 10h.01M15 10h.01"></path>
+          <path d="M9.5 15a3.5 3.5 0 0 0 5 0"></path>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">Cat vs. Dog Studio</span>
+        <span class="brand-sub">OpenCV Darkroom &middot; CNN Lab</span>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <button class="pill-btn" id="btnCompare" title="Toggle Before / After split view">
+        <span>Before / After</span>
+      </button>
+      <button class="pill-btn" id="btnReset">
+        <span>Reset All</span>
+      </button>
+      <button class="pill-btn pill-primary" id="btnDownload">
+        <span>Export JPG</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="modelStatusPill">
+        <span class="status-dot"></span>
+        <span id="modelStatusText">Checking model...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Lightroom Workspace -->
+  <main class="workspace">
+    <!-- Left Rail: Filmstrip & Presets -->
+    <aside class="panel panel-left">
+      <section class="rail-section">
+        <h2 class="section-label">Import</h2>
+        <label class="upload-zone" id="uploadZone" for="fileInput">
+          <input type="file" id="fileInput" accept="image/*" hidden />
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span class="upload-title">Drop or browse photo</span>
+          <span class="upload-sub">JPG, PNG, WEBP</span>
+        </label>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="section-label">Suggested Photos</h2>
+        <div class="sample-grid" id="sampleGrid"></div>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="section-label">Robustness Presets</h2>
+        <div class="preset-list">
+          <button class="preset-btn" data-preset="low_light">
+            <span>Low Light</span><small>Dark + Noise</small>
+          </button>
+          <button class="preset-btn" data-preset="salt_pepper">
+            <span>Heavy Grain</span><small>Salt &amp; Pepper</small>
+          </button>
+          <button class="preset-btn" data-preset="retro_2bit">
+            <span>2-Bit Quantized</span><small>Ch 1.3 Posterize</small>
+          </button>
+          <button class="preset-btn" data-preset="aliased">
+            <span>Aliased 6&times;</span><small>Ch 1.3 Subsample</small>
+          </button>
+          <button class="preset-btn" data-preset="tilted_crop">
+            <span>Tilted &amp; Cropped</span><small>Ch 5.2 Warp</small>
+          </button>
+          <button class="preset-btn" data-preset="bw_high_contrast">
+            <span>Noir Mono</span><small>Grayscale + Edge</small>
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Viewport -->
+    <section class="viewport">
+      <div class="canvas-stage" id="canvasStage">
+        <div class="image-frame" id="imageFrame">
+          <img id="editedImg" alt="Edited Preview" draggable="false" />
+          <div class="compare-overlay" id="compareOverlay" hidden>
+            <img id="originalImg" alt="Original Image" draggable="false" />
+          </div>
+          <div class="compare-divider" id="compareDivider" hidden>
+            <span class="compare-handle">&lsaquo;&rsaquo;</span>
+          </div>
+          <span class="canvas-badge badge-left" id="badgeBefore" hidden>Original</span>
+          <span class="canvas-badge badge-right" id="badgeAfter" hidden>Edited</span>
+        </div>
+        <input type="range" min="0" max="100" value="50" id="compareSlider" class="compare-range" hidden />
+      </div>
+
+      <!-- OpenCV Telemetry Strip (Ch 5: cv2.getTickCount) -->
+      <footer class="telemetry-bar">
+        <div class="tele-item">
+          <span class="tele-label">OpenCV Time</span>
+          <span class="tele-val" id="teleProcessMs">— ms</span>
+        </div>
+        <div class="tele-item">
+          <span class="tele-label">Inference</span>
+          <span class="tele-val" id="teleInferMs">— ms</span>
+        </div>
+        <div class="tele-item">
+          <span class="tele-label">Resolution</span>
+          <span class="tele-val" id="teleDims">—</span>
+        </div>
+        <div class="tele-item">
+          <span class="tele-label">Quantization</span>
+          <span class="tele-val" id="teleQuant">256 levels (8-bit)</span>
+        </div>
+        <div class="tele-item">
+          <span class="tele-label">Sampling</span>
+          <span class="tele-val" id="teleSample">1&times;</span>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Right Inspector Panel -->
+    <aside class="panel panel-right">
+      <!-- Segmented Tabs -->
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="light">Light</button>
+        <button class="tab" data-tab="color">Color</button>
+        <button class="tab" data-tab="geometry">Geometry</button>
+        <button class="tab" data-tab="effects">Effects</button>
+      </div>
+
+      <div class="inspector-scroll">
+        <!-- TAB: LIGHT -->
+        <div class="tab-panel active" id="tab-light">
+          <div class="group-title">Tone &amp; Exposure</div>
+          <div class="control" data-param="brightness">
+            <div class="control-head"><span>Brightness</span><output id="val-brightness">0</output></div>
+            <input type="range" min="-100" max="100" step="1" value="0" data-key="brightness" />
+          </div>
+          <div class="control" data-param="contrast">
+            <div class="control-head"><span>Contrast</span><output id="val-contrast">0</output></div>
+            <input type="range" min="-100" max="100" step="1" value="0" data-key="contrast" />
+          </div>
+          <div class="control" data-param="highlights">
+            <div class="control-head"><span>Highlights</span><output id="val-highlights">0</output></div>
+            <input type="range" min="-100" max="100" step="1" value="0" data-key="highlights" />
+          </div>
+          <div class="control" data-param="gamma">
+            <div class="control-head"><span>Gamma Curve</span><output id="val-gamma">1.00</output></div>
+            <input type="range" min="0.3" max="2.5" step="0.05" value="1.0" data-key="gamma" />
+          </div>
+        </div>
+
+        <!-- TAB: COLOR -->
+        <div class="tab-panel" id="tab-color">
+          <div class="group-title">HSV &amp; Color Space <span class="chip">Ch 5.2</span></div>
+          <div class="control">
+            <div class="control-head"><span>Color Space</span></div>
+            <div class="segmented" data-select-key="color_space">
+              <button class="seg active" data-value="rgb">RGB</button>
+              <button class="seg" data-value="gray">Gray</button>
+              <button class="seg" data-value="hsv_vis">HSV</button>
+            </div>
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Saturation</span><output id="val-saturation">0</output></div>
+            <input type="range" min="-100" max="100" step="1" value="0" data-key="saturation" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Hue Shift</span><output id="val-hue_shift">0&deg;</output></div>
+            <input type="range" min="-90" max="90" step="1" value="0" data-key="hue_shift" />
+          </div>
+
+          <div class="group-title">BGR Channel Gains <span class="chip">Ch 5</span></div>
+          <div class="control">
+            <div class="control-head"><span>Red Channel</span><output id="val-red_gain">1.00</output></div>
+            <input type="range" min="0" max="2" step="0.05" value="1" data-key="red_gain" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Green Channel</span><output id="val-green_gain">1.00</output></div>
+            <input type="range" min="0" max="2" step="0.05" value="1" data-key="green_gain" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Blue Channel</span><output id="val-blue_gain">1.00</output></div>
+            <input type="range" min="0" max="2" step="0.05" value="1" data-key="blue_gain" />
+          </div>
+        </div>
+
+        <!-- TAB: GEOMETRY -->
+        <div class="tab-panel" id="tab-geometry">
+          <div class="group-title">Reflection &amp; Rotation</div>
+          <div class="btn-row">
+            <button class="action-btn" id="btnFlipH">Flip Horizontal</button>
+            <button class="action-btn" id="btnFlipV">Flip Vertical</button>
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Rotate</span><output id="val-rotate">0&deg;</output></div>
+            <input type="range" min="-180" max="180" step="1" value="0" data-key="rotate" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Zoom / Scale</span><output id="val-scale">1.00&times;</output></div>
+            <input type="range" min="0.5" max="2.0" step="0.05" value="1" data-key="scale" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Interpolation <span class="chip">Ch 5.2</span></span></div>
+            <div class="segmented" data-select-key="interpolation">
+              <button class="seg active" data-value="linear">Linear</button>
+              <button class="seg" data-value="area">Area</button>
+              <button class="seg" data-value="cubic">Cubic</button>
+            </div>
+          </div>
+
+          <div class="group-title">ROI Crop <span class="chip">Ch 5</span></div>
+          <div class="control">
+            <div class="control-head"><span>Crop X Offset</span><output id="val-crop_x">0%</output></div>
+            <input type="range" min="0" max="60" step="1" value="0" data-key="crop_x" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Crop Y Offset</span><output id="val-crop_y">0%</output></div>
+            <input type="range" min="0" max="60" step="1" value="0" data-key="crop_y" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Crop Width</span><output id="val-crop_w">100%</output></div>
+            <input type="range" min="25" max="100" step="1" value="100" data-key="crop_w" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Crop Height</span><output id="val-crop_h">100%</output></div>
+            <input type="range" min="25" max="100" step="1" value="100" data-key="crop_h" />
+          </div>
+
+          <div class="group-title">Affine &amp; Perspective <span class="chip">Ch 5.2</span></div>
+          <div class="control">
+            <div class="control-head"><span>Translate X</span><output id="val-translate_x">0%</output></div>
+            <input type="range" min="-35" max="35" step="1" value="0" data-key="translate_x" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Translate Y</span><output id="val-translate_y">0%</output></div>
+            <input type="range" min="-35" max="35" step="1" value="0" data-key="translate_y" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Affine Shear</span><output id="val-shear_x">0.00</output></div>
+            <input type="range" min="-0.4" max="0.4" step="0.02" value="0" data-key="shear_x" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Perspective Tilt</span><output id="val-perspective">0.00</output></div>
+            <input type="range" min="-0.35" max="0.35" step="0.02" value="0" data-key="perspective" />
+          </div>
+
+          <div class="group-title">Border Padding <span class="chip">Ch 5</span></div>
+          <div class="control">
+            <select id="borderTypeSelect" class="studio-select">
+              <option value="none">None</option>
+              <option value="constant">BORDER_CONSTANT</option>
+              <option value="reflect">BORDER_REFLECT</option>
+              <option value="reflect_101">BORDER_REFLECT_101</option>
+              <option value="replicate">BORDER_REPLICATE</option>
+              <option value="wrap">BORDER_WRAP</option>
+            </select>
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Border Size</span><output id="val-border_size">0 px</output></div>
+            <input type="range" min="0" max="60" step="2" value="0" data-key="border_size" />
+          </div>
+        </div>
+
+        <!-- TAB: EFFECTS -->
+        <div class="tab-panel" id="tab-effects">
+          <div class="group-title">Detail &amp; Noise <span class="chip">Ch 2</span></div>
+          <div class="control">
+            <div class="control-head"><span>Sharpness</span><output id="val-sharpness">0</output></div>
+            <input type="range" min="0" max="100" step="1" value="0" data-key="sharpness" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Median Denoise <span class="chip">Ch 5</span></span><output id="val-denoise_median">Off</output></div>
+            <input type="range" min="0" max="15" step="2" value="0" data-key="denoise_median" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Noise Type</span></div>
+            <div class="segmented" data-select-key="noise_type">
+              <button class="seg active" data-value="none">Off</button>
+              <button class="seg" data-value="gaussian">Gaussian</button>
+              <button class="seg" data-value="salt_pepper">Salt/Pepper</button>
+            </div>
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Noise Amount</span><output id="val-noise_amount">0</output></div>
+            <input type="range" min="0" max="100" step="1" value="0" data-key="noise_amount" />
+          </div>
+
+          <div class="group-title">Sampling &amp; Quantization <span class="chip">Ch 1.3</span></div>
+          <div class="control">
+            <div class="control-head"><span>Spatial Subsampling</span><output id="val-sampling_factor">1&times;</output></div>
+            <input type="range" min="1" max="12" step="1" value="1" data-key="sampling_factor" />
+          </div>
+          <div class="control">
+            <div class="control-head"><span>Bit Depth (Quantization)</span><output id="val-bit_depth">8-bit</output></div>
+            <input type="range" min="1" max="8" step="1" value="8" data-key="bit_depth" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Prediction Card -->
+      <section class="prediction-card" id="predictionCard">
+        <div class="pred-header">
+          <span class="section-label">CNN Classification</span>
+          <span class="pred-delta" id="predDelta" hidden></span>
+        </div>
+        <div class="pred-main">
+          <span class="pred-label" id="predLabel">Ready</span>
+          <span class="pred-conf" id="predConf">—</span>
+        </div>
+        <div class="prob-rows">
+          <div class="prob-row">
+            <span>Cat</span>
+            <div class="prob-track"><div class="prob-fill prob-cat" id="barCat" style="width:0%"></div></div>
+            <span class="prob-num" id="numCat">—</span>
+          </div>
+          <div class="prob-row">
+            <span>Dog</span>
+            <div class="prob-track"><div class="prob-fill prob-dog" id="barDog" style="width:0%"></div></div>
+            <span class="prob-num" id="numDog">—</span>
+          </div>
+        </div>
+        <p class="pred-note" id="predNote">
+          Train the model in Colab and place <code>cat_dog_cnn.keras</code> in <code>models/</code> for live predictions.
+        </p>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/static/js/studio.js"></script>
+</body>
+</html>
